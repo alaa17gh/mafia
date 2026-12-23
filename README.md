@@ -19,12 +19,12 @@
 - `worker/src/index.js`: Worker يقدّم الموقع والـ API تحت `/api`. كل غرفة Durable Object خاص بيها، والتحديثات توصل لحظياً بـ WebSocket.
 - `worker/src/game.js`: كل قوانين اللعبة. كل لاعب يوصله بس الشي المسموح يشوفه، فالأدوار ودردشة المافيا ما توصل لغير أصحابها.
 - الغرف اللي ما انلعبت ١٢ ساعة تنمسح وحدها.
-- `.github/workflows/deploy.yml`: كل push على main ينشر على Cloudflare. يحتاج secrets باسم `CLOUDFLARE_API_TOKEN` و `CLOUDFLARE_ACCOUNT_ID`.
+- النشر: Cloudflare مربوط بالمستودع (Workers Builds). كل push على main ينبني وينشر وحده: build command `npm run build`، deploy command `npx wrangler deploy`.
+- `.github/workflows/ci.yml`: يشغّل فحوصات القوانين ويجرب البناء.
 
 ## التشغيل محلياً
 ```
 npm install
-npm --prefix web install
 npm run build
 npx wrangler dev
 ```

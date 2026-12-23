@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "npm --prefix web run build",
+    "build": "npm --prefix web ci && npm --prefix web run build",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "test": "node --test tests/game.test.mjs"

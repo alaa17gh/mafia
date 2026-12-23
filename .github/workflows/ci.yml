@@ -1,0 +1,24 @@
+name: Checks
+
+# Cloudflare builds and deploys the site itself (Workers Builds, connected to
+# this repo). This only runs the game rule checks and a test build.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Game rule checks
+        run: node --test tests/game.test.mjs
+      - name: Build
+        run: npm run build
