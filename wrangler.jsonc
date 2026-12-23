@@ -3,6 +3,8 @@
   "name": "mafia",
   "main": "worker/src/index.js",
   "compatibility_date": "2025-09-01",
+  // Serve on the free <name>.<account>.workers.dev address.
+  "workers_dev": true,
   "assets": {
     "directory": "./web/dist",
     "binding": "ASSETS"
