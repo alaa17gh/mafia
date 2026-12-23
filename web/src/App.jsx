@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import Icon from './components/Icons.jsx'
 import Room from './Room.jsx'
-import { configured, rpc, getToken, getName, saveName, errorText } from './lib/api.js'
+import { rpc, getToken, getName, saveName, errorText } from './lib/api.js'
 
 const parseHash = () => {
   const m = location.hash.match(/^#\/r\/(\d{4})/)
@@ -16,18 +16,8 @@ export default function App() {
     return () => window.removeEventListener('hashchange', f)
   }, [])
 
-  if (!configured) return <NotConfigured />
   if (route.room) return <Room key={route.room} code={route.room} />
   return <Home />
-}
-
-function NotConfigured() {
-  return (
-    <main className="home">
-      <h1 className="wordmark">مافيا</h1>
-      <p className="home-lede">الموقع جاهز بس بعده ما انربط بالسيرفر. حط رابط Supabase والمفتاح بملف config.</p>
-    </main>
-  )
 }
 
 export function JoinForm({ code: fixedCode, onJoined }) {
@@ -44,8 +34,8 @@ export function JoinForm({ code: fixedCode, onJoined }) {
     try {
       saveName(n)
       const res = kind === 'create'
-        ? await rpc('create_room', { p_name: n, p_token: getToken() })
-        : await rpc('join_room', { p_code: code, p_name: n, p_token: getToken() })
+        ? await rpc('create_room', { name: n, token: getToken() })
+        : await rpc('join_room', { code, name: n, token: getToken() })
       if (onJoined) onJoined(res.code)
       else location.hash = `#/r/${res.code}`
     } catch (e) {

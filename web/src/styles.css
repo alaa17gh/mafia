@@ -464,3 +464,29 @@ button:disabled { cursor: default; }
 @media (min-width: 400px) {
   .seat-disc { width: 62px; height: 62px; }
 }
+
+/* role counts in the lobby */
+.settings-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.count-total { font-size: 13px; color: var(--muted); }
+.count-total.is-off { color: #FF9EA5; }
+.count-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.count-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 6px 6px 10px;
+  border-radius: 14px;
+  border: 1px dashed var(--line);
+  color: var(--muted);
+  transition: border-color 160ms, background 160ms, color 160ms;
+}
+.count-row.on { border-style: solid; color: var(--text); background: rgba(255, 255, 255, 0.05); }
+.count-row.on.team-mafia { border-color: rgba(207, 59, 69, 0.6); }
+.count-row.on.team-town { border-color: rgba(95, 184, 165, 0.5); }
+.count-row.on.team-neutral { border-color: rgba(184, 140, 224, 0.5); }
+.count-row.team-mafia .count-icon { color: var(--blood); }
+.count-row.team-town .count-icon { color: var(--town); }
+.count-row.team-neutral .count-icon { color: var(--neutral); }
+.count-row:not(.on) .count-icon { opacity: 0.5; }
+.count-name { flex: 1; display: flex; flex-direction: column; line-height: 1.25; font-weight: 600; }
+.count-note { font-weight: 400; font-size: 12px; color: var(--muted); }
+.count-auto { padding: 6px 10px; }
+.count-row .stepper button { width: 38px; height: 36px; }

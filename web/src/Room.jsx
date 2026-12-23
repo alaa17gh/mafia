@@ -4,7 +4,7 @@ import Table from './components/Table.jsx'
 import RoleCard, { RoleReveal } from './components/RoleCard.jsx'
 import { Announcement, Settings, Log, Chat, EndScreen, startProblem } from './components/Panels.jsx'
 import { JoinForm } from './App.jsx'
-import { api, supabase, errorText } from './lib/api.js'
+import { api, subscribe, errorText } from './lib/api.js'
 import { ACTION_PROMPT, ACTION_DONE, ACTION_CONFIRM, ar } from './lib/roles.js'
 import { describe, phaseLine, speak } from './lib/narrator.js'
 
@@ -23,34 +23,44 @@ export default function Room({ code }) {
   const seen = useRef(null)
   const phaseKey = useRef(null)
 
-  // ── sync: realtime ping + light polling as a safety net ──
+  // ── sync: the server pushes our view over a WebSocket; polling is the safety net ──
+  const take = useCallback((s) => {
+    if (s.room.version >= ver.current) {
+      ver.current = s.room.version
+      setSt(s)
+    }
+    setGone(null)
+  }, [])
+  const lost = useCallback((m) => {
+    if (m.includes('NOT_IN_ROOM')) setGone('join')
+    else if (m.includes('ROOM_NOT_FOUND')) setGone('missing')
+  }, [])
   const refresh = useCallback(async () => {
     try {
-      const s = await A.state()
-      if (s.room.version >= ver.current) {
-        ver.current = s.room.version
-        setSt(s)
-      }
-      setGone(null)
+      take(await A.state())
     } catch (e) {
-      const m = String(e?.message || '')
-      if (m.includes('NOT_IN_ROOM')) setGone('join')
-      else if (m.includes('ROOM_NOT_FOUND')) setGone('missing')
+      lost(String(e?.message || ''))
     }
-  }, [A])
+  }, [A, take, lost])
+
+  const [live, setLive] = useState(false)
+  const [joinedAt, setJoinedAt] = useState(0) // reconnect after joining by link
+  useEffect(() => {
+    if (gone) return undefined
+    return subscribe(code, { onState: take, onGone: lost, onStatus: setLive })
+  }, [code, take, lost, gone, joinedAt])
 
   useEffect(() => {
     refresh()
-    const iv = setInterval(refresh, 4000)
-    const ch = supabase.channel(`room-${code}`).on('broadcast', { event: 'sync' }, refresh).subscribe()
+    // slow poll while the live link is up, faster if it dropped
+    const iv = setInterval(refresh, live ? 20000 : 4000)
     const vis = () => document.visibilityState === 'visible' && refresh()
     document.addEventListener('visibilitychange', vis)
     return () => {
       clearInterval(iv)
-      supabase.removeChannel(ch)
       document.removeEventListener('visibilitychange', vis)
     }
-  }, [code, refresh])
+  }, [refresh, live])
 
   const byId = useMemo(() => Object.fromEntries((st?.players || []).map((p) => [p.id, p])), [st])
   const gameId = st?.events.find((e) => e.kind === 'game_started')?.id
@@ -111,7 +121,7 @@ export default function Room({ code }) {
       <main className="home">
         <h1 className="wordmark small">غرفة {code}</h1>
         <p className="home-lede">اكتب اسمك حتى تدخل.</p>
-        <JoinForm code={code} onJoined={() => { setGone(null); refresh() }} />
+        <JoinForm code={code} onJoined={() => { setGone(null); setJoinedAt(Date.now()); refresh() }} />
       </main>
     )
   }
@@ -269,7 +279,9 @@ export default function Room({ code }) {
         {phase === 'lobby' ? (
           <>
             <Settings settings={room.settings} isHost={isHost} playerCount={players.length}
-              onChange={(s) => run(() => A.settings(s))} />
+              onChange={(s) => A.settings(s).catch((e) => {
+                setToast(errorText(e)); setTimeout(() => setToast(''), 3500); refresh()
+              })} />
             {isHost && players.length > 1 && (
               <section className="panel">
                 <h3 className="panel-title">اللاعبين</h3>

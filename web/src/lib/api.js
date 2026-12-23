@@ -1,11 +1,4 @@
-import { createClient } from '@supabase/supabase-js'
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config.js'
-
-export const configured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY)
-
-export const supabase = configured
-  ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false } })
-  : null
+import { API_BASE } from '../config.js'
 
 // One random secret per device. It is how the server knows which player you are.
 export function getToken() {
@@ -31,8 +24,9 @@ const ERRORS = {
   NOT_HOST: 'هذا الشي بيد صاحب الغرفة.',
   NOT_IN_LOBBY: 'اللعبة بادية، ما تكدر تغيّر هسة.',
   NOT_ENOUGH_PLAYERS: 'تحتاجون ٤ لاعبين على الأقل.',
-  TOO_MANY_ROLES: 'الأدوار أكثر من اللاعبين. طفّي كم دور.',
-  TOO_MANY_MAFIA: 'جماعة المافيا لازم يكونون أقل من نص اللاعبين. قلل المافيا أو طفّي العراب.',
+  TOO_MANY_ROLES: 'الأدوار أكثر من اللاعبين. قلل كم دور.',
+  ROLE_COUNT_MISMATCH: 'عدد الأدوار ما يساوي عدد اللاعبين. عدّل المواطنين أو خليهم تلقائي.',
+  TOO_MANY_MAFIA: 'جماعة المافيا لازم يكونون أقل من نص اللاعبين. قلل المافيا أو العراب.',
   WRONG_PHASE: 'المرحلة تغيرت، جرّب مرة ثانية.',
   NO_ACTION: 'ماعندك حركة بهذه الليلة.',
   BAD_TARGET: 'ما تكدر تختار هذا الشخص.',
@@ -51,25 +45,76 @@ export function errorText(e) {
 }
 
 export async function rpc(fn, args) {
-  if (!supabase) throw new Error('NOT_CONFIGURED')
-  const { data, error } = await supabase.rpc(fn, args)
-  if (error) throw error
-  return data
+  let res
+  try {
+    res = await fetch(`${API_BASE}/api/${fn}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(args),
+    })
+  } catch {
+    throw new Error('network')
+  }
+  const body = await res.json().catch(() => ({}))
+  if (!res.ok || body.error) throw new Error(body.error || `HTTP_${res.status}`)
+  return body.data
+}
+
+// Live updates: the server pushes this player's own view whenever the room
+// changes. Reconnects by itself; returns a function that closes it.
+export function subscribe(code, { onState, onGone, onStatus }) {
+  let ws = null
+  let closed = false
+  let retry = 0
+  let timer = null
+  let ping = null
+  const open = () => {
+    if (closed) return
+    const base = API_BASE || location.origin
+    const url = `${base.replace(/^http/, 'ws')}/api/ws?code=${encodeURIComponent(code)}`
+    ws = new WebSocket(url)
+    ws.onopen = () => {
+      retry = 0
+      onStatus?.(true)
+      ws.send(JSON.stringify({ type: 'hello', token: getToken() }))
+      ping = setInterval(() => ws.readyState === 1 && ws.send('{"type":"ping"}'), 25000)
+    }
+    ws.onmessage = (e) => {
+      let m
+      try { m = JSON.parse(e.data) } catch { return }
+      if (m.type === 'state') onState(m.state)
+      else if (m.type === 'gone') { closed = true; onGone?.(m.reason) }
+    }
+    ws.onclose = () => {
+      clearInterval(ping)
+      onStatus?.(false)
+      if (closed) return
+      timer = setTimeout(open, Math.min(10000, 500 * 2 ** retry++))
+    }
+    ws.onerror = () => ws.close()
+  }
+  open()
+  return () => {
+    closed = true
+    clearTimeout(timer)
+    clearInterval(ping)
+    ws?.close()
+  }
 }
 
 // Short helpers bound to a room
 export const api = (code) => {
   const t = getToken()
   return {
-    state: () => rpc('get_state', { p_code: code, p_token: t }),
-    leave: () => rpc('leave_room', { p_code: code, p_token: t }),
-    kick: (id) => rpc('kick_player', { p_code: code, p_token: t, p_player: id }),
-    settings: (s) => rpc('update_settings', { p_code: code, p_token: t, p_settings: s }),
-    start: () => rpc('start_game', { p_code: code, p_token: t }),
-    act: (target) => rpc('night_action', { p_code: code, p_token: t, p_target: target }),
-    advance: (phase, day) => rpc('advance', { p_code: code, p_token: t, p_phase: phase, p_day: day }),
-    vote: (target) => rpc('cast_vote', { p_code: code, p_token: t, p_target: target }),
-    say: (channel, body) => rpc('send_message', { p_code: code, p_token: t, p_channel: channel, p_body: body }),
-    again: () => rpc('play_again', { p_code: code, p_token: t }),
+    state: () => rpc('get_state', { code, token: t }),
+    leave: () => rpc('leave_room', { code, token: t }),
+    kick: (id) => rpc('kick_player', { code, token: t, player: id }),
+    settings: (s) => rpc('update_settings', { code, token: t, settings: s }),
+    start: () => rpc('start_game', { code, token: t }),
+    act: (target) => rpc('night_action', { code, token: t, target }),
+    advance: (phase, day) => rpc('advance', { code, token: t, phase, day }),
+    vote: (target) => rpc('cast_vote', { code, token: t, target }),
+    say: (channel, body) => rpc('send_message', { code, token: t, channel, body }),
+    again: () => rpc('play_again', { code, token: t }),
   }
 }

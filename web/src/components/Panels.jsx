@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Icon from './Icons.jsx'
-import { ROLES, SETTABLE, isTeam, nth, ar } from '../lib/roles.js'
+import { ROLES, SETTABLE, MAX_PLAYERS, isTeam, nth, ar } from '../lib/roles.js'
 import { describe } from '../lib/narrator.js'
 
 // ── Narrator announcement ──────────────────────────────────────────
@@ -24,52 +24,93 @@ export function Announcement({ item, onClose }) {
 }
 
 // ── Host settings in the lobby ─────────────────────────────────────
-export function rolesCount(s) {
-  const team = (s.mafia || 1) + (s.godfather ? 1 : 0)
-  const total = team + SETTABLE.filter((r) => r !== 'godfather' && s[r]).length
-  return { team, total }
+// Settings hold a count per role. citizen = null means "the rest".
+const num = (v) => (v === true ? 1 : v === false ? 0 : Number(v) || 0)
+
+export function rolesCount(s, n) {
+  const team = num(s.mafia) + num(s.godfather)
+  const specials = SETTABLE.reduce((a, r) => a + num(s[r]), 0)
+  const auto = s.citizen === null || s.citizen === undefined
+  const citizens = auto ? Math.max(0, n - specials) : num(s.citizen)
+  return { team, specials, auto, citizens, total: specials + citizens }
 }
 
+// Same checks as the server, in words the host can act on.
 export function startProblem(s, n) {
-  const { team, total } = rolesCount(s)
+  const { team, specials, auto, total } = rolesCount(s, n)
   if (n < 4) return `تحتاجون ${ar(4)} لاعبين على الأقل. هسة ${ar(n)}.`
-  if (team * 2 >= n) return 'جماعة المافيا لازم يكونون أقل من نص اللاعبين. قلل المافيا أو طفّي العراب.'
-  if (total > n) return `الأدوار ${ar(total)} واللاعبين ${ar(n)}. طفّي ${ar(total - n)}.`
+  if (team * 2 >= n) return `جماعة المافيا (${ar(team)}) لازم يكونون أقل من نص اللاعبين. قلل المافيا أو العراب.`
+  if (specials > n) return `الأدوار ${ar(specials)} واللاعبين ${ar(n)}. قلل ${ar(specials - n)}.`
+  if (!auto && total !== n) {
+    return total < n
+      ? `الأدوار ${ar(total)} واللاعبين ${ar(n)}. زيد ${ar(n - total)} أو خلّي المواطنين تلقائي.`
+      : `الأدوار ${ar(total)} واللاعبين ${ar(n)}. قلل ${ar(total - n)} أو خلّي المواطنين تلقائي.`
+  }
   return null
 }
 
+function RoleRow({ role, value, min, max, isHost, onSet, note, children }) {
+  const r = ROLES[role]
+  return (
+    <li className={`count-row team-${r.team} ${value > 0 ? 'on' : ''}`}>
+      <Icon name={role} size={24} className="count-icon" />
+      <span className="count-name">{r.name}{note && <small className="count-note">{note}</small>}</span>
+      {children}
+      <div className="stepper" role="group" aria-label={`عدد ${r.name}`}>
+        <button disabled={!isHost || value <= min} onClick={() => onSet(value - 1)} aria-label="أقل">−</button>
+        <span aria-live="polite">{ar(value)}</span>
+        <button disabled={!isHost || value >= max} onClick={() => onSet(value + 1)} aria-label="أكثر">+</button>
+      </div>
+    </li>
+  )
+}
+
 export function Settings({ settings, isHost, playerCount, onChange }) {
-  const s = settings
-  const { total } = rolesCount(s)
-  const citizens = Math.max(0, playerCount - total)
-  const set = (patch) => isHost && onChange({ ...s, ...patch })
+  // Local copy so quick taps feel instant; sent to the server shortly after.
+  const [s, setS] = useState(settings)
+  const pending = useRef(null)
+  useEffect(() => { if (!pending.current) setS(settings) }, [settings])
+  useEffect(() => () => clearTimeout(pending.current), [])
+  const set = (patch) => {
+    if (!isHost) return
+    const next = { ...s, ...patch }
+    setS(next)
+    clearTimeout(pending.current)
+    pending.current = setTimeout(() => { pending.current = null; onChange(next) }, 350)
+  }
+
+  const n = playerCount
+  const { specials, auto, citizens, total } = rolesCount(s, n)
+  const room = MAX_PLAYERS - specials // how many more special roles fit at all
+  const problem = startProblem(s, n)
   return (
     <section className="panel settings">
-      <h3 className="panel-title">الأدوار</h3>
-      <div className="role-row">
-        <span className="role-chip on team-mafia"><Icon name="mafia" size={22} />المافيا</span>
-        <div className="stepper" aria-label="عدد المافيا">
-          <button disabled={!isHost || s.mafia <= 1} onClick={() => set({ mafia: s.mafia - 1 })} aria-label="أقل">−</button>
-          <span>{ar(s.mafia)}</span>
-          <button disabled={!isHost || s.mafia >= 3} onClick={() => set({ mafia: s.mafia + 1 })} aria-label="أكثر">+</button>
-        </div>
+      <div className="settings-head">
+        <h3 className="panel-title">الأدوار</h3>
+        <span className={`count-total ${problem && n >= 4 ? 'is-off' : ''}`}>
+          {ar(total)} أدوار · {ar(n)} لاعبين
+        </span>
       </div>
-      <div className="role-grid">
+      <ul className="count-list">
         {SETTABLE.map((r) => (
-          <button key={r} className={`role-chip team-${ROLES[r].team} ${s[r] ? 'on' : ''}`}
-            onClick={() => set({ [r]: !s[r] })} disabled={!isHost} aria-pressed={!!s[r]}>
-            <Icon name={r} size={22} />{ROLES[r].name}
-          </button>
+          <RoleRow key={r} role={r} value={num(s[r])} min={r === 'mafia' ? 1 : 0}
+            max={num(s[r]) + Math.max(0, room)} isHost={isHost} onSet={(v) => set({ [r]: v })} />
         ))}
-        <span className="role-chip on team-town is-static"><Icon name="citizen" size={22} />مواطن × {ar(citizens)}</span>
-      </div>
+        <RoleRow role="citizen" value={citizens} min={0} max={MAX_PLAYERS} isHost={isHost}
+          note={auto ? 'تلقائي: الباقين' : null}
+          onSet={(v) => set({ citizen: v })}>
+          {isHost && !auto && (
+            <button className="btn btn-small btn-ghost count-auto" onClick={() => set({ citizen: null })}>تلقائي</button>
+          )}
+        </RoleRow>
+      </ul>
       <label className="switch">
         <input type="checkbox" checked={!!s.reveal_on_death} disabled={!isHost}
           onChange={(e) => set({ reveal_on_death: e.target.checked })} />
         <span className="switch-track" aria-hidden="true" />
         <span>يبين دور اللي يموت</span>
       </label>
-      {!isHost && <p className="muted small">صاحب الغرفة يختار الأدوار.</p>}
+      {!isHost && <p className="muted small">صاحب الغرفة يختار عدد كل دور.</p>}
     </section>
   )
 }

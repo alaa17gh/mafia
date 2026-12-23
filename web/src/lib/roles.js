@@ -45,7 +45,9 @@ export const ROLES = {
   },
 }
 
-export const SETTABLE = ['godfather', 'doctor', 'detective', 'bettor', 'jester']
+// Roles the host sets a count for (citizens fill the rest unless set by hand).
+export const SETTABLE = ['mafia', 'godfather', 'doctor', 'detective', 'bettor', 'jester']
+export const MAX_PLAYERS = 10
 
 export const ACTION_PROMPT = {
   kill: 'اختار منو تقتلون الليلة',

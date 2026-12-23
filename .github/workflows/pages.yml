@@ -1,8 +1,8 @@
-name: Deploy to GitHub Pages
+name: Deploy to GitHub Pages (old site)
 
+# The game moved to Cloudflare (deploy.yml). This no longer runs on push, so the
+# old Supabase version stays live on GitHub Pages until it is switched off.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:

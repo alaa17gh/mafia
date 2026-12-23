@@ -1,4 +1,3 @@
-// Supabase project "mafia". The publishable key is meant to live in the browser:
-// the database only lets it call the game functions, never read the tables.
-export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || 'https://mrqxqkakslylcexsxrxv.supabase.co'
-export const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_hB6o6b3b607F6NPevfFQnQ_81Df76FZ'
+// The game server lives on the same site under /api (Cloudflare Worker).
+// VITE_API_BASE lets a local dev server point somewhere else.
+export const API_BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/$/, '')
