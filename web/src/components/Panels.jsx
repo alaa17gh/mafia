@@ -88,7 +88,7 @@ export function Settings({ settings, isHost, playerCount, onChange }) {
       <div className="settings-head">
         <h3 className="panel-title">الأدوار</h3>
         <span className={`count-total ${problem && n >= 4 ? 'is-off' : ''}`}>
-          {ar(total)} أدوار · {ar(n)} لاعبين
+          {ar(total)} أدوار، {ar(n)} لاعبين
         </span>
       </div>
       <ul className="count-list">
